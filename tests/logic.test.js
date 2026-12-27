@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FOODS, DEFAULT_SETTINGS } from '../data.js';
-import { dayType, itemsForDay, totals, lastSession, bestSet, targetWeight, movingAverage, food, weekSummary } from '../logic.js';
+import { dayType, itemsForDay, totals, lastSession, bestSet, targetWeight, movingAverage, food, weekSummary, cardioMinutes, cardioDone, lastPlan } from '../logic.js';
 
 test('dayType: Mon/Wed/Fri/Sat gym, others rest', () => {
   assert.equal(dayType('2026-12-28'), 'gym');  // Mon
@@ -88,4 +88,29 @@ test('weekSummary covers 7 days ending on date, compares with previous week', ()
   assert.deepEqual([a.best.kg, a.prev.kg], [25, 22.5]);
   assert.equal(w.lifts.find(l => l.ex === 'T').prev, null);
   assert.ok(w.adherence > 0 && w.adherence < 100);
+});
+
+test('cardioMinutes sums entries; cardioDone accepts old tick or entries', () => {
+  assert.equal(cardioMinutes({ cardioLog: [{ type: 'treadmill', min: 30 }, { type: 'cycle', min: 15 }] }), 45);
+  assert.equal(cardioMinutes({}), 0);
+  assert.equal(cardioDone({ cardio: true }), true);
+  assert.equal(cardioDone({ cardioLog: [{ type: 'cycle', min: 10 }] }), true);
+  assert.equal(cardioDone({ cardioLog: [] }), false);
+});
+
+test('weekSummary totals cardio minutes per machine', () => {
+  const st = { settings: DEFAULT_SETTINGS, days: {
+    '2027-01-06': { cardioLog: [{ type: 'treadmill', min: 30 }, { type: 'cycle', min: 10 }] },
+    '2027-01-07': { cardioLog: [{ type: 'treadmill', min: 40 }] },
+    '2027-01-05': { cardio: true },
+  } };
+  const w = weekSummary(st, '2027-01-07', FOODS);
+  assert.equal(w.cardioDays, 3);
+  assert.deepEqual(w.cardioByType, { treadmill: 70, cycle: 10 });
+});
+
+test('lastPlan returns most recent earlier non-empty plan', () => {
+  const days = { '2027-01-01': { plan: ['A', 'B'] }, '2027-01-03': { plan: [] }, '2027-01-05': { plan: ['C'] } };
+  assert.deepEqual(lastPlan(days, '2027-01-05'), ['A', 'B']);
+  assert.equal(lastPlan(days, '2027-01-01'), null);
 });

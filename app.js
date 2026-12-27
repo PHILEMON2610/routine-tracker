@@ -1,5 +1,5 @@
-import { FOODS, SLOTS, EXERCISES, GROUPS, CARDIO, imgUrl } from './data.js';
-import { dayType, itemsForDay, food, totals, lastSession, bestSet, targetWeight, movingAverage, iso, addDays, weekSummary } from './logic.js';
+import { FOODS, SLOTS, EXERCISES, GROUPS, CARDIO, CARDIO_TYPES, imgUrl } from './data.js';
+import { dayType, itemsForDay, food, totals, lastSession, bestSet, targetWeight, movingAverage, iso, addDays, weekSummary, cardioMinutes, lastPlan } from './logic.js';
 import { load, save, validateImport } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -9,11 +9,14 @@ const fmt = (n) => (Math.round(n * 10) / 10).toString();
 let { state, warning } = load(localStorage);
 let cur = iso(new Date());
 let tab = 'today';
-const ui = { ex: '', adding: false };
+const ui = { ex: '', adding: false, cType: 'treadmill', addingCardio: false, planning: false };
 
 const persist = () => save(localStorage, state);
 const day = (d = cur) => (state.days[d] ||= { checked: {}, choice: {}, sets: [] });
 const allEx = () => [...EXERCISES, ...state.customExercises];
+const allCardio = () => [...CARDIO_TYPES, ...(state.customCardio ||= [])];
+const cardioName = (id) => allCardio().find(c => c.id === id)?.name || id;
+const cardioText = (c) => `${esc(cardioName(c.type))} ${c.min} min${c.incline != null ? ` · ${c.incline}% · speed ${c.speed}` : ''}`;
 const exById = (id) => allEx().find(e => e.id === id);
 const setText = (s) => (s.sec != null ? `${s.sec}s` : `${s.reps} × ${fmt(s.kg)} kg`);
 
@@ -73,10 +76,35 @@ function exOptions() {
   }).join('') + `<option value="__new">+ Add new exercise…</option>`;
 }
 
+function planCard(d) {
+  const plan = d.plan || [], last = lastPlan(state.days, cur);
+  if (ui.planning) {
+    const ex = allEx();
+    return `<div class="card"><h2>Pick today's plan</h2>${last ? `<button class="btn ghost full" data-act="planLast">Copy last plan (${last.length} exercises)</button>` : ''}
+      ${GROUPS.map(g => { const l = ex.filter(e => e.group === g); return l.length ? `<h2 style="margin-top:12px">${g}</h2>${l.map(e => `<div class="row"><label><input type="checkbox" data-plan="${esc(e.id)}"${plan.includes(e.id) ? ' checked' : ''}><span class="name">${esc(e.name)}</span></label></div>`).join('')}` : ''; }).join('')}
+      <div class="inputs" style="margin-top:10px"><button class="btn" data-act="planSave" style="flex:1">Save plan</button><button class="btn ghost" data-act="planCancel">Cancel</button></div></div>`;
+  }
+  if (!plan.length) return `<div class="card"><h2>Today's plan</h2><div class="inputs"><button class="btn" data-act="planOpen" style="flex:1">Pick exercises</button>
+    ${last ? `<button class="btn ghost" data-act="planLast" style="flex:1">Repeat last (${last.length})</button>` : ''}</div></div>`;
+  return `<div class="card"><h2>Today's plan · tap to log</h2>${plan.map(id => {
+    const n = d.sets.filter(s => s.ex === id).length, e = exById(id);
+    return e ? `<div class="row" data-pick="${esc(id)}" style="cursor:pointer${id === ui.ex ? ';font-weight:700' : ''}"><span style="flex:1">${n ? '✅' : '⬜'} ${esc(e.name)}</span><span class="meta">${n} set${n === 1 ? '' : 's'}</span></div>` : '';
+  }).join('')}<button class="btn ghost full" data-act="planOpen" style="margin-top:8px">Edit plan</button></div>`;
+}
+
 function viewWorkout() {
   const d = day(), type = dayType(cur), mins = CARDIO[type];
-  let html = `<div class="card"><div class="row"><label><input type="checkbox" data-act="cardio"${d.cardio ? ' checked' : ''}>
-    <span class="name">Cardio ${mins} min · ${CARDIO.note}</span></label></div></div>`;
+  const ct = allCardio().find(c => c.id === ui.cType) || CARDIO_TYPES[0];
+  const log = d.cardioLog || [];
+  let html = `<div class="card"><h2>Cardio · plan: ${mins} min treadmill (${CARDIO.note})</h2>
+    ${log.map((c, i) => `<div class="set"><span>${cardioText(c)}</span><button class="x" data-delc="${i}" aria-label="Delete cardio">×</button></div>`).join('')}
+    ${log.length ? `<p class="muted" style="margin:6px 0 10px">Total today: <b>${cardioMinutes(d)} min</b></p>` : d.cardio ? '<p class="muted">✔ Cardio ticked (older entry)</p>' : ''}
+    <select id="cType" class="full">${allCardio().map(c => `<option value="${esc(c.id)}"${c.id === ct.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="__new">+ Add your own…</option></select>
+    ${ui.addingCardio ? `<div class="inputs" style="margin-top:8px"><div><input type="text" id="newCardio" placeholder="Machine name" maxlength="40"></div><button class="btn" data-act="saveCardioType">Save</button><button class="btn ghost" data-act="cancelCardioType">Cancel</button></div>` : ''}
+    <div class="inputs" style="margin-top:8px"><div><small>Minutes</small><input type="number" id="cMin" inputmode="numeric" min="1" value="${log.length ? '' : mins}"></div>
+      ${ct.treadmill ? `<div><small>Incline %</small><input type="number" id="cInc" inputmode="decimal" step="0.5" value="10"></div><div><small>Speed</small><input type="number" id="cSpd" inputmode="decimal" step="0.1" value="3.5"></div>` : ''}
+      <button class="btn" data-act="addCardio">Add</button></div><span id="cErr" class="muted" style="color:var(--bad)"></span></div>`;
+  html += planCard(d);
   if (type === 'rest') html += `<p class="muted" style="margin:0 4px 12px">Rest day: cardio only. You can still log strength below.</p>`;
   html += `<div class="card"><h2>Strength</h2><select id="exSel" class="full">${exOptions()}</select>`;
   if (ui.adding) {
@@ -192,7 +220,8 @@ function reportHtml() {
     <p class="sub">Goal: ${s.startKg} → ${s.goalKg} kg by ${d(s.goalDate)} · Targets ${s.kcal} kcal, ${s.protein} g protein/day</p>
     <h2>Weight</h2><table><tr><td>Start of week</td><td>${kg(w.weightStart)}</td><td>End of week</td><td>${kg(w.weightEnd)}</td></tr>
       <tr><td>Change</td><td>${w.weightChange == null ? '–' : (w.weightChange > 0 ? '+' : '') + fmt(w.weightChange) + ' kg'}</td><td>7-day avg vs plan</td><td>${kg(w.avg7)} vs ${kg(w.target)}${vs == null ? '' : vs <= 0 ? ' (on track)' : ` (+${vs} behind)`}</td></tr></table>
-    <h2>Training</h2><table><tr><td>Cardio days</td><td>${w.cardioDays} / 7</td><td>Strength sessions</td><td>${w.gymSessions} / ${w.gymPlanned} planned</td></tr></table>
+    <h2>Training</h2><table><tr><td>Cardio days</td><td>${w.cardioDays} / 7</td><td>Strength sessions</td><td>${w.gymSessions} / ${w.gymPlanned} planned</td></tr>
+      ${Object.keys(w.cardioByType).length ? `<tr><td>Cardio minutes</td><td colspan="3">${Object.entries(w.cardioByType).map(([k, m]) => `${esc(cardioName(k))} ${m} min`).join(' · ')}</td></tr>` : ''}</table>
     <h2>Strength — best set per exercise</h2>${lifts ? `<table class="lifts"><tr><th>Exercise</th><th>This week</th><th>Last week</th><th></th></tr>${lifts}</table>` : '<p>No sets logged this week.</p>'}
     <h2>Diet</h2><table><tr><td>Avg calories</td><td>${w.avg ? w.avg.kcal + ' kcal' : '–'}</td><td>Avg protein</td><td>${w.avg ? fmt(w.avg.p) + ' g' : '–'}</td></tr>
       <tr><td>Plan items ticked</td><td>${w.adherence}%</td><td></td><td></td></tr></table>
@@ -207,16 +236,35 @@ function render() {
 const err = (id, msg) => { const e = $(id); if (e) e.textContent = msg; };
 
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-tab],[data-act],[data-del],#prev,#next');
+  const t = e.target.closest('[data-tab],[data-act],[data-del],[data-delc],[data-pick],#prev,#next');
   if (!t) return;
   if (t.id === 'prev' || t.id === 'next') { cur = addDays(cur, t.id === 'prev' ? -1 : 1); return render(); }
   if (t.dataset.tab) { tab = t.dataset.tab; return render(); }
   if (t.dataset.del != null) { day().sets.splice(+t.dataset.del, 1); persist(); return render(); }
+  if (t.dataset.delc != null) { day().cardioLog.splice(+t.dataset.delc, 1); persist(); return render(); }
+  if (t.dataset.pick) { ui.ex = t.dataset.pick; ui.adding = false; render(); $('#exSel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   const d = day();
   switch (t.dataset.act) {
     case 'wake': d.wake = new Date().toTimeString().slice(0, 5); d.checked.water = true; break;
     case 'unwake': delete d.wake; break;
-    case 'cardio': d.cardio = t.checked; break;
+    case 'addCardio': {
+      const min = +$('#cMin').value;
+      if (!(min > 0)) return err('#cErr', 'Enter minutes');
+      const c = { type: ui.cType, min };
+      if ($('#cInc')) { c.incline = +$('#cInc').value; c.speed = +$('#cSpd').value; }
+      (d.cardioLog ||= []).push(c); break;
+    }
+    case 'saveCardioType': {
+      const name = $('#newCardio').value.trim();
+      if (!name) return err('#cErr', 'Enter a machine name');
+      const c = { id: 'cc-' + Date.now(), name };
+      state.customCardio.push(c); ui.cType = c.id; ui.addingCardio = false; break;
+    }
+    case 'cancelCardioType': ui.addingCardio = false; return render();
+    case 'planOpen': ui.planning = true; return render();
+    case 'planCancel': ui.planning = false; return render();
+    case 'planLast': d.plan = [...lastPlan(state.days, cur)]; ui.planning = false; break;
+    case 'planSave': d.plan = [...document.querySelectorAll('[data-plan]:checked')].map(x => x.dataset.plan); ui.planning = false; break;
     case 'cancelEx': ui.adding = false; break;
     case 'saveEx': {
       const name = $('#newName').value.trim();
@@ -265,6 +313,8 @@ document.addEventListener('change', (e) => {
   const t = e.target, d = day();
   if (t.dataset.check) { d.checked[t.dataset.check] = t.checked; }
   else if (t.dataset.choice) { d.choice[t.dataset.choice] = t.value; }
+  else if (t.id === 'cType') { if (t.value === '__new') ui.addingCardio = true; else { ui.cType = t.value; ui.addingCardio = false; } return render(); }
+  else if (t.dataset.plan) { return; }
   else if (t.id === 'exSel') { if (t.value === '__new') { ui.adding = true; } else { ui.ex = t.value; ui.adding = false; } return render(); }
   else if (t.dataset.set) { const k = t.dataset.set; state.settings[k] = t.type === 'date' ? t.value : +t.value; persist(); return; }
   else if (t.dataset.food) {

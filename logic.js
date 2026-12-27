@@ -79,7 +79,8 @@ export function weekSummary(state, end, foods) {
     from, to: end, weightStart, weightEnd,
     weightChange: weightStart != null && weightEnd != null ? Math.round((weightEnd - weightStart) * 10) / 10 : null,
     avg7: movingAverage(state.days, end, 7), target: targetWeight(state.settings, end),
-    cardioDays: days.filter(([, v]) => v.cardio).length,
+    cardioDays: days.filter(([, v]) => cardioDone(v)).length,
+    cardioByType: days.flatMap(([, v]) => v.cardioLog || []).reduce((a, c) => ({ ...a, [c.type]: (a[c.type] || 0) + c.min }), {}),
     gymSessions: days.filter(([, v]) => (v.sets || []).length).length,
     gymPlanned: dates.filter(d => dayType(d) === 'gym').length,
     avg: eaten.length ? {
@@ -89,4 +90,12 @@ export function weekSummary(state, end, foods) {
     adherence: planned ? Math.round((ticked / planned) * 100) : 0,
     lifts: exIds.map(ex => ({ ex, best: bestSet(state.days, ex, from, end), prev: bestSet(state.days, ex, prevFrom, prevTo) })),
   };
+}
+
+export const cardioMinutes = (day) => (day.cardioLog || []).reduce((a, c) => a + c.min, 0);
+export const cardioDone = (day) => !!day.cardio || (day.cardioLog || []).length > 0;
+
+export function lastPlan(days, beforeDate) {
+  const d = Object.keys(days).filter(k => k < beforeDate && (days[k].plan || []).length).sort().at(-1);
+  return d ? days[d].plan : null;
 }

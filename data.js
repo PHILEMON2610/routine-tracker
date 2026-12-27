@@ -74,6 +74,14 @@ export const imgUrl = (id) => `https://cdn.jsdelivr.net/gh/yuhonas/free-exercise
 
 export const GYM_DAYS = [1, 3, 5, 6]; // Mon Wed Fri Sat
 export const CARDIO = { gym: 30, rest: 40, note: '10% incline, speed 3.5' };
+export const CARDIO_TYPES = [
+  { id: 'treadmill', name: 'Treadmill', treadmill: true },
+  { id: 'cycle', name: 'Cycle' },
+  { id: 'crosstrainer', name: 'Cross trainer' },
+  { id: 'stairs', name: 'Stair climber' },
+  { id: 'rowing', name: 'Rowing machine' },
+  { id: 'skipping', name: 'Skipping' },
+];
 
 export const DEFAULT_SETTINGS = {
   kcal: 1800, protein: 150,
