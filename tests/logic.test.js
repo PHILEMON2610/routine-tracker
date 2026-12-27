@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FOODS, DEFAULT_SETTINGS } from '../data.js';
-import { dayType, itemsForDay, totals, lastSession, bestSet, targetWeight, movingAverage, food } from '../logic.js';
+import { dayType, itemsForDay, totals, lastSession, bestSet, targetWeight, movingAverage, food, weekSummary } from '../logic.js';
 
 test('dayType: Mon/Wed/Fri/Sat gym, others rest', () => {
   assert.equal(dayType('2026-12-28'), 'gym');  // Mon
@@ -64,4 +64,28 @@ test('movingAverage averages weights in last n days', () => {
   const d = { '2027-01-01': { weight: 106 }, '2027-01-03': { weight: 105 }, '2026-12-20': { weight: 110 } };
   assert.equal(movingAverage(d, '2027-01-03', 7), 105.5);
   assert.equal(movingAverage(d, '2026-12-25', 3), null);
+});
+
+test('weekSummary covers 7 days ending on date, compares with previous week', () => {
+  const st = {
+    settings: DEFAULT_SETTINGS,
+    days: {
+      '2027-01-01': { weight: 106, cardio: true, checked: { omelette: true, apple: true }, choice: {}, sets: [{ ex: 'A', reps: 10, kg: 20 }] },
+      '2027-01-07': { weight: 105, cardio: true, checked: { omelette: true }, choice: {}, sets: [{ ex: 'A', reps: 10, kg: 25 }, { ex: 'T', sec: 50 }] },
+      '2027-01-04': { cardio: false, checked: {}, choice: {}, sets: [] },
+      '2026-12-29': { sets: [{ ex: 'A', reps: 12, kg: 22.5 }] }, // previous week
+    },
+  };
+  const w = weekSummary(st, '2027-01-07', FOODS);
+  assert.equal(w.from, '2027-01-01');
+  assert.equal(w.to, '2027-01-07');
+  assert.deepEqual([w.weightStart, w.weightEnd, w.weightChange], [106, 105, -1]);
+  assert.equal(w.cardioDays, 2);
+  assert.equal(w.gymSessions, 2);
+  assert.equal(w.gymPlanned, 4); // Fri 1, Sat 2, Mon 4, Wed 6
+  assert.deepEqual(w.avg, { kcal: Math.round((285 + 190) / 2), p: Math.round(((13.5 + 13) / 2) * 10) / 10 });
+  const a = w.lifts.find(l => l.ex === 'A');
+  assert.deepEqual([a.best.kg, a.prev.kg], [25, 22.5]);
+  assert.equal(w.lifts.find(l => l.ex === 'T').prev, null);
+  assert.ok(w.adherence > 0 && w.adherence < 100);
 });

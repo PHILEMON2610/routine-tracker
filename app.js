@@ -1,5 +1,5 @@
 import { FOODS, SLOTS, EXERCISES, GROUPS, CARDIO, imgUrl } from './data.js';
-import { dayType, itemsForDay, food, totals, lastSession, bestSet, targetWeight, movingAverage, iso, addDays } from './logic.js';
+import { dayType, itemsForDay, food, totals, lastSession, bestSet, targetWeight, movingAverage, iso, addDays, weekSummary } from './logic.js';
 import { load, save, validateImport } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -149,6 +149,8 @@ function viewProgress() {
       <div class="stat"><b>${tgt}</b><span>Target for this day</span></div>
     </div>`;
   if (diff != null) html += `<p class="${diff <= 0 ? 'good' : 'behind'}" style="margin:0 4px 12px">${diff <= 0 ? `✅ ${Math.abs(diff)} kg ahead of plan` : `⚠️ ${diff} kg behind plan`} · ${fmt(s.startKg - (avg ?? s.startKg))} kg lost so far</p>`;
+  html += `<div class="card"><button class="btn big" data-act="report">📄 Weekly report for trainer (PDF)</button>
+    <p class="muted" style="margin:8px 0 0">Covers the 7 days ending on this date. In the print screen choose “Save as PDF”, then share it.</p></div>`;
   html += `<div class="card">${chart()}</div>`;
   const rows = allEx().map(e => [e, bestSet(state.days, e.id)]).filter(([, b]) => b);
   html += `<div class="card"><h2>Best sets</h2>${rows.length ? `<table>${rows.map(([e, b]) => `<tr><td>${esc(e.name)}</td><td>${setText(b)}</td></tr>`).join('')}</table>` : '<p class="muted">Log some sets to see your bests.</p>'}</div>`;
@@ -174,6 +176,27 @@ function viewSettings() {
       <div class="inputs"><button class="btn" data-act="export" style="flex:1">Export backup</button>
       <label class="btn ghost" style="flex:1;text-align:center">Import<input type="file" id="importFile" accept="application/json" hidden></label></div>
       <span id="impMsg" class="muted"></span></div>`;
+}
+
+function reportHtml() {
+  const w = weekSummary(state, cur, FOODS), s = state.settings;
+  const d = (x) => new Date(x + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const kg = (v) => (v == null ? '–' : `${fmt(v)} kg`);
+  const vs = w.avg7 != null ? Math.round((w.avg7 - w.target) * 10) / 10 : null;
+  const lifts = w.lifts.map(l => {
+    const e = exById(l.ex);
+    const up = l.prev && (l.best.sec != null ? l.best.sec > l.prev.sec : l.best.kg > l.prev.kg || (l.best.kg === l.prev.kg && l.best.reps > l.prev.reps));
+    return `<tr><td>${esc(e?.name || l.ex)}</td><td>${setText(l.best)}</td><td>${l.prev ? setText(l.prev) : '–'}</td><td>${up ? '▲' : ''}</td></tr>`;
+  }).join('');
+  return `<h1>Weekly report · ${d(w.from)} – ${d(w.to)}</h1>
+    <p class="sub">Goal: ${s.startKg} → ${s.goalKg} kg by ${d(s.goalDate)} · Targets ${s.kcal} kcal, ${s.protein} g protein/day</p>
+    <h2>Weight</h2><table><tr><td>Start of week</td><td>${kg(w.weightStart)}</td><td>End of week</td><td>${kg(w.weightEnd)}</td></tr>
+      <tr><td>Change</td><td>${w.weightChange == null ? '–' : (w.weightChange > 0 ? '+' : '') + fmt(w.weightChange) + ' kg'}</td><td>7-day avg vs plan</td><td>${kg(w.avg7)} vs ${kg(w.target)}${vs == null ? '' : vs <= 0 ? ' (on track)' : ` (+${vs} behind)`}</td></tr></table>
+    <h2>Training</h2><table><tr><td>Cardio days</td><td>${w.cardioDays} / 7</td><td>Strength sessions</td><td>${w.gymSessions} / ${w.gymPlanned} planned</td></tr></table>
+    <h2>Strength — best set per exercise</h2>${lifts ? `<table class="lifts"><tr><th>Exercise</th><th>This week</th><th>Last week</th><th></th></tr>${lifts}</table>` : '<p>No sets logged this week.</p>'}
+    <h2>Diet</h2><table><tr><td>Avg calories</td><td>${w.avg ? w.avg.kcal + ' kcal' : '–'}</td><td>Avg protein</td><td>${w.avg ? fmt(w.avg.p) + ' g' : '–'}</td></tr>
+      <tr><td>Plan items ticked</td><td>${w.adherence}%</td><td></td><td></td></tr></table>
+    <p class="sub">Calorie and protein figures are estimates from the meal plan.</p>`;
 }
 
 function render() {
@@ -219,6 +242,14 @@ document.addEventListener('click', (e) => {
       const w = +$('#inW').value;
       if (!(w > 30 && w < 300)) return err('#wErr', 'Enter a weight in kg');
       d.weight = w; break;
+    }
+    case 'report': {
+      const r = $('#report') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'report' }));
+      r.innerHTML = reportHtml();
+      document.title = `Weekly report ${cur}`;
+      window.print();
+      document.title = 'Routine Tracker';
+      return;
     }
     case 'export': {
       const a = document.createElement('a');

@@ -1,4 +1,4 @@
-const VER = 'rt-v1';
+const VER = 'rt-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'logic.js', 'store.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL))); self.skipWaiting(); });

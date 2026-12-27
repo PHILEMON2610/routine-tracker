@@ -49,3 +49,17 @@ details summary { cursor:pointer; padding:6px 0; font-weight:600; }
 .tabs { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
 .tabs button { flex:1; border:0; background:none; padding:14px 0; font-size:14px; color:var(--muted); }
 .tabs button.on { color:var(--acc); font-weight:700; }
+#report { display:none; }
+@media print {
+  @page { size:A4; margin:14mm; }
+  body { background:#fff; color:#111; padding:0; font-size:12px; }
+  body > *:not(#report) { display:none !important; }
+  #report { display:block; }
+  #report h1 { font-size:18px; margin:0 0 2px; }
+  #report h2 { font-size:13px; margin:14px 0 4px; color:#0f766e; }
+  #report .sub { color:#555; font-size:11px; margin:2px 0; }
+  #report table { width:100%; border-collapse:collapse; font-size:12px; }
+  #report td, #report th { border:1px solid #ddd; padding:4px 6px; text-align:left; }
+  #report td:last-child { text-align:left; }
+  #report th { background:#f0fdfa; }
+}

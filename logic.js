@@ -61,3 +61,32 @@ export function movingAverage(days, d, n = 7) {
   const w = Object.entries(days).filter(([k, v]) => k >= from && k <= d && v.weight != null).map(([, v]) => v.weight);
   return w.length ? Math.round((w.reduce((a, b) => a + b, 0) / w.length) * 10) / 10 : null;
 }
+
+export function weekSummary(state, end, foods) {
+  const from = addDays(end, -6), prevFrom = addDays(end, -13), prevTo = addDays(end, -7);
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(from, i));
+  const days = dates.map(d => [d, state.days[d] || {}]);
+  const weighed = days.filter(([, v]) => v.weight != null);
+  const weightStart = weighed[0]?.[1].weight ?? null, weightEnd = weighed.at(-1)?.[1].weight ?? null;
+  const eaten = days.filter(([, v]) => Object.values(v.checked || {}).some(Boolean)).map(([, v]) => totals(v, foods, state.settings.foods));
+  let planned = 0, ticked = 0;
+  for (const [d, v] of days) {
+    const ids = itemsForDay(foods, dayType(d)).map(f => f.id);
+    planned += ids.length; ticked += ids.filter(id => v.checked?.[id]).length;
+  }
+  const exIds = [...new Set(days.flatMap(([, v]) => (v.sets || []).map(s => s.ex)))];
+  return {
+    from, to: end, weightStart, weightEnd,
+    weightChange: weightStart != null && weightEnd != null ? Math.round((weightEnd - weightStart) * 10) / 10 : null,
+    avg7: movingAverage(state.days, end, 7), target: targetWeight(state.settings, end),
+    cardioDays: days.filter(([, v]) => v.cardio).length,
+    gymSessions: days.filter(([, v]) => (v.sets || []).length).length,
+    gymPlanned: dates.filter(d => dayType(d) === 'gym').length,
+    avg: eaten.length ? {
+      kcal: Math.round(eaten.reduce((a, t) => a + t.kcal, 0) / eaten.length),
+      p: Math.round((eaten.reduce((a, t) => a + t.p, 0) / eaten.length) * 10) / 10,
+    } : null,
+    adherence: planned ? Math.round((ticked / planned) * 100) : 0,
+    lifts: exIds.map(ex => ({ ex, best: bestSet(state.days, ex, from, end), prev: bestSet(state.days, ex, prevFrom, prevTo) })),
+  };
+}
